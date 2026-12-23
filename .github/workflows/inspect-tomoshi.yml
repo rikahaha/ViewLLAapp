@@ -1,0 +1,24 @@
+name: Inspect pinned Japanese-Chinese source
+on:
+  push:
+    branches: [data/open-dictionaries-v3]
+    paths: ['.github/workflows/inspect-tomoshi.yml']
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          curl -fL --retry 3 https://github.com/tomoshi-app/tomoshi-dict-data/releases/download/v2026-11-16/tomoshi-dict-open.db.zst -o /tmp/tomoshi.db.zst
+          sha256sum /tmp/tomoshi.db.zst
+          zstd -d /tmp/tomoshi.db.zst -o /tmp/tomoshi.db
+      - run: |
+          python3 - <<'PY'
+          import sqlite3,json
+          db=sqlite3.connect('/tmp/tomoshi.db')
+          for table in ['entries','forms','zh_defs','zh_defs_zhtw','jpn_defs','table_licenses']:
+              print('TABLE', table, db.execute(f'PRAGMA table_info({table})').fetchall())
+              print('SAMPLE',repr(db.execute(f'SELECT * FROM {table} LIMIT 1').fetchone())[:1800])
+          PY
