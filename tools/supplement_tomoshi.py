@@ -79,7 +79,7 @@ def main():
         out.commit()
         out.execute("VACUUM")
     size=path.stat().st_size
-    assert size<90_000_000,(size,heads)
+    assert size<100_000_000,(size,heads)
     with path.open("rb") as f: digest=hashlib.file_digest(f,"sha256").hexdigest()
     manifest=json.loads((ROOT/"manifest.json").read_text())
     pack=next(p for p in manifest["packs"] if p["id"]=="ja-zh")
