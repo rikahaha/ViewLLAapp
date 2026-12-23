@@ -17,6 +17,7 @@ jobs:
           python-version: '3.12'
       - run: pip install opencc-python-reimplemented==0.1.7
       - run: python tools/build_open_dictionaries_v3.py
+      - run: python tools/verify_open_dictionaries_v3.py
       - run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

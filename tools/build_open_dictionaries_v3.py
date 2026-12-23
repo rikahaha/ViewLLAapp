@@ -1,5 +1,6 @@
 """Build v3 lookup packs from pinned WikDict data without invented lexemes."""
 import csv
+from concurrent.futures import ProcessPoolExecutor
 import hashlib
 import json
 import re
@@ -9,7 +10,11 @@ from pathlib import Path
 from build_open_dictionaries import norm, retrieve, WIK, WIK_VERSION, s2t, t2s
 
 OUT = Path("dictionary-packs/v3")
-EN_FORMS = "https://raw.githubusercontent.com/unimorph/eng/66e0e9e8e2dcd196da081a25a48e5c1fe3d8b49b/eng"
+FORM_SOURCES = {
+    "en":"https://raw.githubusercontent.com/unimorph/eng/66e0e9e8e2dcd196da081a25a48e5c1fe3d8b49b/eng",
+    "es":"https://raw.githubusercontent.com/unimorph/spa/b9655efb0e5ce0f99809badaa7f4e93017ab8430/spa",
+    "fr":"https://raw.githubusercontent.com/unimorph/fra/f672f8cceb2d5f5a1e2241b5622c8845f8274635/fra",
+}
 PAIRS = ("en-ja", "en-zh", "ja-en", "ja-zh", "zh-en", "zh-ja",
          "de-en", "de-ja", "de-zh", "en-de",
          "es-en", "es-ja", "es-zh", "en-es",
@@ -31,7 +36,7 @@ def reverse_ja_zh(path):
                 if re.fullmatch(r"[\u3041-\u30ff\u3400-\u9fff々ー]{1,16}", japanese):
                     yield japanese, chinese
 
-def build(pair, pair_path, lang_path, reverse_path=None, english_forms=None):
+def build(pair, pair_path, lang_path, reverse_path=None, external_forms=None):
     src, dst = pair.split("-")
     path = OUT / f"{pair}.sqlite3"
     path.unlink(missing_ok=True)
@@ -54,7 +59,7 @@ def build(pair, pair_path, lang_path, reverse_path=None, english_forms=None):
             "schemaVersion":"3", "source":src, "target":dst, "dataset":"WikDict",
             "revision":WIK_VERSION, "license":"CC-BY-SA-4.0", "upstream":url,
             "lexicalUpstream":f"{WIK}/{src}.sqlite3",
-            **({"formUpstream":EN_FORMS} if src=="en" else {}),
+            **({"formUpstream":FORM_SOURCES[src]} if src in FORM_SOURCES else {}),
         }.items())
 
         def direct_entries():
@@ -95,8 +100,8 @@ def build(pair, pair_path, lang_path, reverse_path=None, english_forms=None):
                 key, head = norm(form), norm(headword)
                 if key and head and key != head and len(key)<=256:
                     yield key, head
-            if src == "en" and english_forms:
-                with english_forms.open(encoding="utf-8") as f:
+            if external_forms:
+                with external_forms.open(encoding="utf-8") as f:
                     for row in csv.reader(f, delimiter="\t"):
                         if len(row) < 3: continue
                         lemma, form, _ = row[:3]
@@ -145,27 +150,32 @@ def build(pair, pair_path, lang_path, reverse_path=None, english_forms=None):
         direct=direct,senses=rows,posRows=pos_count,pronunciationRows=pron_count,bytes=size,
         sha256=digest,filename=path.name,dataset="WikDict",revision=WIK_VERSION,license="CC-BY-SA-4.0",upstream=url)
 
-def main():
-    OUT.mkdir(parents=True, exist_ok=True)
-    manifest=[]
+def build_source(src):
+    results=[]
     with tempfile.TemporaryDirectory() as d:
         tmp=Path(d)
-        english_forms=tmp/"eng.tsv"
-        retrieve(EN_FORMS, english_forms)
-        for src in sorted({pair.split("-")[0] for pair in PAIRS}):
-            lang=tmp/f"{src}.sqlite3"
-            retrieve(f"{WIK}/{src}.sqlite3",lang)
-            for pair in (p for p in PAIRS if p.startswith(src+"-")):
-                local=tmp/"translation.sqlite3"
-                retrieve(f"{WIK}/{pair}.sqlite3",local)
-                reverse=None
-                if pair=="ja-zh":
-                    reverse=tmp/"reverse.sqlite3"
-                    retrieve(f"{WIK}/zh-ja.sqlite3", reverse)
-                manifest.append(build(pair,local,lang,reverse,english_forms))
-                local.unlink()
-                if reverse: reverse.unlink()
-            lang.unlink()
+        external_forms=None
+        if src in FORM_SOURCES:
+            external_forms=tmp/"forms.tsv"
+            retrieve(FORM_SOURCES[src], external_forms)
+        lang=tmp/f"{src}.sqlite3"
+        retrieve(f"{WIK}/{src}.sqlite3",lang)
+        for pair in (p for p in PAIRS if p.startswith(src+"-")):
+            local=tmp/"translation.sqlite3"
+            retrieve(f"{WIK}/{pair}.sqlite3",local)
+            reverse=None
+            if pair=="ja-zh":
+                reverse=tmp/"reverse.sqlite3"
+                retrieve(f"{WIK}/zh-ja.sqlite3", reverse)
+            results.append(build(pair,local,lang,reverse,external_forms))
+            local.unlink()
+            if reverse: reverse.unlink()
+    return results
+
+def main():
+    OUT.mkdir(parents=True, exist_ok=True)
+    with ProcessPoolExecutor(max_workers=3) as pool:
+        manifest=[pack for group in pool.map(build_source, sorted({p.split("-")[0] for p in PAIRS})) for pack in group]
     (OUT/"manifest.json").write_text(json.dumps({"schemaVersion":3,"packs":manifest},indent=2,ensure_ascii=False)+"\n")
 
 if __name__=="__main__": main()
