@@ -1,0 +1,26 @@
+name: Build enriched open dictionaries
+on:
+  push:
+    branches: [data/open-dictionaries-v3]
+    paths: ['tools/build_open_dictionaries_v3.py', '.github/workflows/build-open-dictionaries-v3.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install opencc-python-reimplemented==0.1.7
+      - run: python tools/build_open_dictionaries_v3.py
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add dictionary-packs/v3
+          git diff --cached --quiet && exit 0
+          git commit -m "Build enriched dictionaries from verified upstream data"
+          git push origin HEAD:refs/heads/data/open-dictionaries-v3
