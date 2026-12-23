@@ -1,17 +1,10 @@
 name: Build open dictionaries
 on:
-  push:
-    branches: [data/open-dictionaries-v2]
-    paths: ['tools/build_open_dictionaries.py', '.github/workflows/open-dictionaries.yml']
-  pull_request:
-    branches: [main]
-    paths: ['tools/build_open_dictionaries.py', '.github/workflows/open-dictionaries.yml']
   workflow_dispatch:
 permissions:
   contents: write
 jobs:
   build:
-    if: github.event_name != 'pull_request' || github.head_ref == 'data/open-dictionaries-v2'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
