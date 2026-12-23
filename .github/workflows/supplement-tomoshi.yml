@@ -1,0 +1,29 @@
+name: Supplement Japanese-Chinese dictionary
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  supplement:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: data/open-dictionaries-v3
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install opencc-python-reimplemented==0.1.7
+      - run: |
+          curl -fL --retry 3 https://github.com/tomoshi-app/tomoshi-dict-data/releases/download/v2026-11-16/tomoshi-dict-open.db.zst -o /tmp/tomoshi.db.zst
+          echo '793d26a8963bff8b4dc39e83190d6f1608449f25aa5a8b5f9163c44e8c39b684  /tmp/tomoshi.db.zst' | sha256sum -c
+          zstd -d /tmp/tomoshi.db.zst -o /tmp/tomoshi.db
+          python tools/supplement_tomoshi.py /tmp/tomoshi.db
+          python tools/verify_open_dictionaries_v3.py
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add dictionary-packs/v3/ja-zh.sqlite3 dictionary-packs/v3/manifest.json
+          git diff --cached --quiet && exit 0
+          git commit -m "Add Tomoshi JMdict-derived Chinese glosses"
+          git push origin HEAD:refs/heads/data/open-dictionaries-v3

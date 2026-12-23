@@ -1,0 +1,20 @@
+name: Verify enriched dictionary packs
+on:
+  push:
+    branches: [data/open-dictionaries-v3, main]
+    paths: ['dictionary-packs/v3/**', '.github/workflows/verify-open-dictionaries-v3.yml', 'tools/verify_open_dictionaries_v3.py']
+  pull_request:
+    branches: [main]
+    paths: ['dictionary-packs/v3/**', '.github/workflows/verify-open-dictionaries-v3.yml', 'tools/verify_open_dictionaries_v3.py']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install opencc-python-reimplemented==0.1.7
+      - run: python tools/verify_open_dictionaries_v3.py
