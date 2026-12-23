@@ -1,0 +1,27 @@
+name: Build open dictionaries
+on:
+  push:
+    branches: [data/open-dictionaries-v2]
+    paths: ['tools/build_open_dictionaries.py', '.github/workflows/open-dictionaries.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install opencc-python-reimplemented==0.1.7
+      - run: python tools/build_open_dictionaries.py
+      - name: Commit verified packs for review
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add dictionary-packs/v2
+          git diff --cached --quiet && exit 0
+          git commit -m "Build indexed dictionaries from pinned upstream data"
+          git push origin HEAD:refs/heads/data/open-dictionaries-v2
