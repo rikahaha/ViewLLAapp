@@ -1,8 +1,5 @@
 name: Build enriched open dictionaries
 on:
-  push:
-    branches: [data/open-dictionaries-v3]
-    paths: ['tools/build_open_dictionaries_v3.py', '.github/workflows/build-open-dictionaries-v3.yml']
   workflow_dispatch:
 permissions:
   contents: write
@@ -12,6 +9,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: data/open-dictionaries-v3
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
