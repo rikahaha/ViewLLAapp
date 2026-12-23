@@ -1,8 +1,5 @@
 name: Supplement Japanese-Chinese dictionary
 on:
-  push:
-    branches: [data/open-dictionaries-v3]
-    paths: ['tools/supplement_tomoshi.py', '.github/workflows/supplement-tomoshi.yml']
   workflow_dispatch:
 permissions:
   contents: write
@@ -11,6 +8,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: data/open-dictionaries-v3
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
