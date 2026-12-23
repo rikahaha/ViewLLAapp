@@ -1,4 +1,5 @@
 """Build v3 lookup packs from pinned WikDict data without invented lexemes."""
+import csv
 import hashlib
 import json
 import re
@@ -8,6 +9,7 @@ from pathlib import Path
 from build_open_dictionaries import norm, retrieve, WIK, WIK_VERSION, s2t, t2s
 
 OUT = Path("dictionary-packs/v3")
+EN_FORMS = "https://raw.githubusercontent.com/unimorph/eng/66e0e9e8e2dcd196da081a25a48e5c1fe3d8b49b/eng"
 PAIRS = ("en-ja", "en-zh", "ja-en", "ja-zh", "zh-en", "zh-ja",
          "de-en", "de-ja", "de-zh", "en-de",
          "es-en", "es-ja", "es-zh", "en-es",
@@ -29,7 +31,7 @@ def reverse_ja_zh(path):
                 if re.fullmatch(r"[\u3041-\u30ff\u3400-\u9fff々ー]{1,16}", japanese):
                     yield japanese, chinese
 
-def build(pair, pair_path, lang_path, reverse_path=None):
+def build(pair, pair_path, lang_path, reverse_path=None, english_forms=None):
     src, dst = pair.split("-")
     path = OUT / f"{pair}.sqlite3"
     path.unlink(missing_ok=True)
@@ -52,6 +54,7 @@ def build(pair, pair_path, lang_path, reverse_path=None):
             "schemaVersion":"3", "source":src, "target":dst, "dataset":"WikDict",
             "revision":WIK_VERSION, "license":"CC-BY-SA-4.0", "upstream":url,
             "lexicalUpstream":f"{WIK}/{src}.sqlite3",
+            **({"formUpstream":EN_FORMS} if src=="en" else {}),
         }.items())
 
         def direct_entries():
@@ -92,6 +95,14 @@ def build(pair, pair_path, lang_path, reverse_path=None):
                 key, head = norm(form), norm(headword)
                 if key and head and key != head and len(key)<=256:
                     yield key, head
+            if src == "en" and english_forms:
+                with english_forms.open(encoding="utf-8") as f:
+                    for row in csv.reader(f, delimiter="\t"):
+                        if len(row) < 3: continue
+                        lemma, form, _ = row[:3]
+                        key, head = norm(form), norm(lemma)
+                        if key and head and key != head and len(key)<=120 and len(head)<=120:
+                            yield key, head
             if src == "zh":
                 for (head,) in out.execute("SELECT DISTINCT lookup FROM entries"):
                     for alias in {norm(s2t.convert(head)), norm(t2s.convert(head))} - {head}:
@@ -105,6 +116,16 @@ def build(pair, pair_path, lang_path, reverse_path=None):
             GROUP BY c.lookup HAVING count(*)=1""")
         out.execute("DELETE FROM aliases WHERE NOT EXISTS(SELECT 1 FROM entries e WHERE e.lookup=aliases.headword)")
         out.execute("DELETE FROM aliases WHERE EXISTS(SELECT 1 FROM entries e WHERE e.lookup=aliases.lookup)")
+        # Cap each alias index to control phone storage / GitHub file size,
+        # keeping forms of the most important upstream translated headwords.
+        if out.execute("SELECT count(*) FROM aliases").fetchone()[0] > 700000:
+            out.execute("CREATE TEMP TABLE rank(lookup TEXT PRIMARY KEY, score REAL)")
+            out.executemany("INSERT INTO rank VALUES (?,?) ON CONFLICT(lookup) DO UPDATE SET score=max(score,excluded.score)",
+                ((norm(w), score or 0) for w,score in upstream.execute(
+                    "SELECT written_rep,max(importance) FROM translation GROUP BY written_rep") if w))
+            out.execute("""DELETE FROM aliases WHERE lookup IN (
+                SELECT a.lookup FROM aliases a LEFT JOIN rank r ON a.headword=r.lookup
+                ORDER BY coalesce(r.score,0) DESC, a.lookup LIMIT -1 OFFSET 700000)""")
         count = out.execute("SELECT count(DISTINCT lookup) FROM entries").fetchone()[0]
         rows = out.execute("SELECT count(*) FROM entries").fetchone()[0]
         forms = out.execute("SELECT count(*) FROM aliases").fetchone()[0]
@@ -129,6 +150,8 @@ def main():
     manifest=[]
     with tempfile.TemporaryDirectory() as d:
         tmp=Path(d)
+        english_forms=tmp/"eng.tsv"
+        retrieve(EN_FORMS, english_forms)
         for src in sorted({pair.split("-")[0] for pair in PAIRS}):
             lang=tmp/f"{src}.sqlite3"
             retrieve(f"{WIK}/{src}.sqlite3",lang)
@@ -139,7 +162,7 @@ def main():
                 if pair=="ja-zh":
                     reverse=tmp/"reverse.sqlite3"
                     retrieve(f"{WIK}/zh-ja.sqlite3", reverse)
-                manifest.append(build(pair,local,lang,reverse))
+                manifest.append(build(pair,local,lang,reverse,english_forms))
                 local.unlink()
                 if reverse: reverse.unlink()
             lang.unlink()
