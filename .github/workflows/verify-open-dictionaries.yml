@@ -1,0 +1,16 @@
+name: Verify open dictionary packs
+on:
+  push:
+    branches: [data/open-dictionaries-v2, main]
+    paths: ['dictionary-packs/v2/**', '.github/workflows/verify-open-dictionaries.yml']
+  pull_request:
+    branches: [main]
+    paths: ['dictionary-packs/v2/**', '.github/workflows/verify-open-dictionaries.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/verify_open_dictionaries.py
