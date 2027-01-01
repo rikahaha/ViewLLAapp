@@ -10,12 +10,12 @@
 #zoom::backdrop{background:#17142dcc}
 #zoom img{display:block;max-width:90vw;max-height:88vh}
 
-.video-demo{max-width:460px}
-#demo-video{aspect-ratio:9/16;object-fit:contain;width:min(100%,34.875vh);max-height:62vh;margin:auto}
+
+#demo-video{aspect-ratio:16/9;object-fit:contain;width:100%;margin:auto}
 #video-ready{background:#28223e}
 .video-language{background:white}
-#video-captions{min-height:86px;padding:10px 14px}
-#video-translation{font-size:17px;color:white;margin:0}
+#video-captions{min-height:140px;padding:14px 18px}
+#video-translation{font-size:17px;color:#ded6fa;margin:5px 0 0}
 #repeat-line{background:#ede8ff;color:#372866;border:0;border-radius:18px;padding:7px 14px;cursor:pointer}
 #repeat-line:disabled{opacity:.6}
 
@@ -25,7 +25,7 @@
   <div id="video-ready" hidden>
     <video id="demo-video" controls playsinline preload="metadata" aria-labelledby="demo-video-title"></video>
     <div class="video-caption" role="group" id="video-captions">
-      <p hidden id="video-original" class="video-original"></p>
+      <p id="video-original" class="video-original"></p>
       <p id="video-translation" class="video-translation"></p>
     </div>
     <div class="video-language">
@@ -56,7 +56,7 @@ $("lang").onchange=e=>{stop();lang=e.target.value;try{localStorage.setItem("view
 </script>
 <script>
 /* Add the generated media here when ready. Track sources are WebVTT paths.
-   Example: { src: "media/demo.mp4", poster: "media/poster.jpg?v=2", original: { lang: "ja", src: "media/ja.vtt" },
+   Example: { src: "media/demo.mp4", poster: "media/poster.jpg?v=3", original: { lang: "ja", src: "media/ja.vtt" },
    translations: [{ lang: "zh", src: "media/zh.vtt" }, { lang: "en", src: "media/en.vtt" }] } */
 const screens = $('screens'), zoom = $('zoom');
 function gallery(){
@@ -88,7 +88,7 @@ zoom.onclick=()=>zoom.close();
 $('lang').addEventListener('change',gallery);
 gallery();
 const videoDemo = {
-  src:'media/episode01.mp4',poster:'media/poster.jpg?v=2',
+  src:'media/pawfee-wide.mp4',poster:'media/poster.jpg?v=3',
   original:{lang:'en',src:'media/en.vtt?v=2'},
   translations:['ja','zh'].map(lang=>({lang,src:'media/'+lang+'.vtt?v=2'}))
 };
@@ -135,7 +135,7 @@ if (videoDemo) {
       video.currentTime=current.startTime;
       video.play().catch(()=>{});
     };
-    originals.textContent = cueText(originalTrack);
+    originals.textContent = cueText(originalTrack).replaceAll("\n"," ");
     translation.textContent = cueText(translationTracks.get(selectedTranslation));
     errorMessage.hidden = !failedVideo && !failedTracks.has(videoDemo.original.lang) && !failedTracks.has(selectedTranslation);
   }
